@@ -1201,11 +1201,14 @@ async function renderReport(container, interviewId) {
           </div>
 
           <!-- Overall Score Badge & Exports -->
-          <div class="flex items-center gap-3">
+          <div class="flex items-center gap-2.5 flex-wrap">
             <div class="px-3.5 py-1.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center gap-2">
               <span class="text-xs text-indigo-300">Coaching Score:</span>
               <span class="text-lg font-bold text-white">${report.overall_performance_score == null ? 'Not evaluated' : report.overall_performance_score + '/100'}</span>
             </div>
+            <button onclick="copyReportSummary()" class="px-3 py-2 rounded-lg bg-surface-elevated hover:bg-surface-subtle text-slate-200 border border-surface-border text-xs font-semibold transition flex items-center gap-1.5" title="Copy markdown executive coaching summary to clipboard">
+              <i data-lucide="share-2" class="w-4 h-4 text-cyan-400"></i> Share Summary
+            </button>
             <button onclick="downloadPdfReport('${report.interview.id}')" class="px-3.5 py-2 rounded-lg bg-surface-elevated hover:bg-surface-subtle text-slate-200 border border-surface-border text-xs font-semibold transition flex items-center gap-1.5">
               <i data-lucide="file-down" class="w-4 h-4 text-rose-400"></i> Export PDF
             </button>
@@ -2329,6 +2332,27 @@ function downloadTranscriptTxt() {
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
   showToast('Transcript downloaded as .txt!', 'success');
+}
+
+function copyReportSummary() {
+  const r = state.reportData;
+  if (!r) {
+    showToast('Report data not loaded', 'warning');
+    return;
+  }
+  const score = r.overall_performance_score != null ? `${r.overall_performance_score}/100` : 'Pending evaluation';
+  const questions = r.questions || [];
+  const qSummary = questions.map((q, idx) => {
+    const s = q.evaluation?.overall_score || 'N/A';
+    return `  • Q${idx + 1} (${q.category}): "${q.question_text}" — Score: ${s}%`;
+  }).join('\n');
+
+  const gaps = (r.traceable_gaps || []).slice(0, 3).map(g => `  • ${g.concept_name}: ${g.impact_level} priority`).join('\n');
+
+  const summary = `### InterviewLens AI Coaching Summary\n**Title**: ${r.interview.title}\n**Target Role**: ${r.interview.target_role} (${r.interview.company_name || 'General'})\n**Overall Score**: ${score}\n**Date**: ${r.interview.interview_date || 'Today'}\n\n**Questions Evaluated (${questions.length})**:\n${qSummary || '  • No questions recorded.'}\n\n${gaps ? `**Top Knowledge Gaps to Close**:\n${gaps}\n\n` : ''}Generated with InterviewLens AI — "Every interview makes you better."`;
+
+  navigator.clipboard.writeText(summary);
+  showToast('Executive coaching summary copied to clipboard!', 'success');
 }
 
 function downloadPdfReport(interviewId) {
