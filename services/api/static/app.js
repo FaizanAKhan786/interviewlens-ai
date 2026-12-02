@@ -106,6 +106,9 @@ function navigateTo(route, params = {}) {
     case 'dashboard':
       ensureAuth(() => renderDashboard(viewport));
       break;
+    case 'analytics':
+      ensureAuth(() => renderAnalytics(viewport));
+      break;
     case 'upload':
       ensureAuth(() => renderUpload(viewport));
       break;
@@ -639,7 +642,7 @@ async function handleAuthSubmit(e) {
 }
 
 // -------------------------------------------------------------
-// 3. USER DASHBOARD
+// 3. USER DASHBOARD & LONGITUDINAL ANALYTICS
 // -------------------------------------------------------------
 async function renderDashboard(container) {
   container.innerHTML = `
@@ -647,12 +650,20 @@ async function renderDashboard(container) {
       <!-- Welcome Header -->
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 class="text-2xl sm:text-3xl font-extrabold text-white">Candidate Workspace</h1>
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-white">Candidate Workspace</h1>
+            <span id="dashboard-readiness-pill" class="hidden px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              Readiness: --/100
+            </span>
+          </div>
           <p class="text-xs sm:text-sm text-slate-400 mt-1">
-            Target Role: <strong class="text-indigo-400">${state.user.profile?.target_role || 'AI/ML Engineer'}</strong> • Track your technical evolution across interview sessions.
+            Target Role: <strong class="text-indigo-400">${escapeHtml(state.user.profile?.target_role || 'AI/ML Engineer')}</strong> • Track your technical evolution across interview sessions.
           </p>
         </div>
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <button onclick="navigateTo('analytics')" class="px-3.5 py-2 rounded-lg bg-surface-elevated border border-surface-border text-xs font-medium text-slate-200 hover:border-cyan-500/40 transition flex items-center gap-1.5">
+            <i data-lucide="trending-up" class="w-3.5 h-3.5 text-cyan-400"></i> Full Analytics
+          </button>
           <button onclick="handleQuickDemo()" class="px-3.5 py-2 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-xs font-medium text-cyan-300 hover:bg-cyan-500/20 transition flex items-center gap-1.5">
             <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Seed Demo Data
           </button>
@@ -667,28 +678,28 @@ async function renderDashboard(container) {
         <div class="p-4 rounded-xl glass-card border border-surface-border">
           <span class="text-xs text-slate-400">Total Analyzed</span>
           <div class="text-2xl font-bold text-white mt-1" id="metric-total-count">-</div>
-          <span class="text-[11px] text-indigo-400">Interviews recorded</span>
+          <span class="text-[11px] text-indigo-400" id="metric-total-sub">Interviews recorded</span>
         </div>
         <div class="p-4 rounded-xl glass-card border border-surface-border">
           <span class="text-xs text-slate-400">Average Technical Score</span>
           <div class="text-2xl font-bold text-emerald-400 mt-1" id="metric-avg-score">-</div>
-          <span class="text-[11px] text-slate-400">Rubric-evaluated</span>
+          <span class="text-[11px] text-slate-400" id="metric-avg-sub">Rubric-evaluated</span>
         </div>
         <div class="p-4 rounded-xl glass-card border border-surface-border">
           <span class="text-xs text-slate-400">Open Knowledge Gaps</span>
           <div class="text-2xl font-bold text-amber-400 mt-1" id="metric-gaps-count">-</div>
-          <span class="text-[11px] text-slate-400">Prioritized for study</span>
+          <span class="text-[11px] text-slate-400" id="metric-gaps-sub">Prioritized for study</span>
         </div>
         <div class="p-4 rounded-xl glass-card border border-surface-border">
-          <span class="text-xs text-slate-400">Roadmap Tasks Completed</span>
+          <span class="text-xs text-slate-400">Roadmap Progress</span>
           <div class="text-2xl font-bold text-cyan-400 mt-1" id="metric-tasks-completed">-</div>
-          <span class="text-[11px] text-slate-400">Action items verified</span>
+          <span class="text-[11px] text-slate-400" id="metric-tasks-sub">Action items verified</span>
         </div>
       </div>
 
       <!-- Main Dashboard Grid -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <!-- Col 1 & 2: Recent Interviews & Progress -->
+        <!-- Col 1 & 2: Recent Interviews & Score Trajectory -->
         <div class="lg:col-span-2 space-y-6">
           <div class="p-6 rounded-2xl glass-card border border-surface-border">
             <div class="flex items-center justify-between mb-4">
@@ -702,14 +713,18 @@ async function renderDashboard(container) {
             </div>
           </div>
 
-          <!-- Traceable Feedback Highlight -->
-          <div class="p-6 rounded-2xl bg-indigo-950/25 border border-indigo-500/30 relative">
-            <h3 class="text-sm font-bold text-indigo-200 flex items-center gap-2 mb-2">
-              <i data-lucide="sparkles" class="w-4 h-4 text-indigo-400"></i> Continuous Coaching Feedback Loop
-            </h3>
-            <p class="text-xs text-slate-300 leading-relaxed mb-4">
-              Your recent analysis identified a key knowledge gap in <strong class="text-white">Production RAG Evaluation (MRR & Recall@K)</strong>. Review your custom roadmap or practice a follow-up answer in Practice Studio.
+          <!-- Dynamic Longitudinal Coaching Highlight & Trajectory -->
+          <div class="p-6 rounded-2xl bg-indigo-950/25 border border-indigo-500/30 relative space-y-4">
+            <div class="flex items-center justify-between gap-3 flex-wrap">
+              <h3 class="text-sm font-bold text-indigo-200 flex items-center gap-2">
+                <i data-lucide="sparkles" class="w-4 h-4 text-indigo-400"></i> Continuous Coaching Feedback Loop
+              </h3>
+              <span id="dashboard-practice-uplift" class="text-[11px] font-mono text-cyan-300"></span>
+            </div>
+            <p id="dashboard-coaching-summary" class="text-xs text-slate-300 leading-relaxed">
+              Loading your cross-session coaching insights...
             </p>
+            <div id="dashboard-trend-preview" class="rounded-xl bg-surface/60 border border-surface-border p-3 hidden"></div>
             <div class="flex flex-wrap gap-3">
               <button onclick="navigateTo('learning')" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-500 transition">
                 Open 7-Day Roadmap
@@ -717,34 +732,35 @@ async function renderDashboard(container) {
               <button onclick="navigateTo('practice')" class="px-3.5 py-1.5 rounded-lg bg-surface-elevated text-slate-200 text-xs font-semibold hover:bg-surface-subtle border border-surface-border transition">
                 Record Practice Answer
               </button>
+              <button onclick="navigateTo('analytics')" class="px-3.5 py-1.5 rounded-lg bg-cyan-500/10 text-cyan-300 text-xs font-semibold hover:bg-cyan-500/20 border border-cyan-500/30 transition">
+                Explore Progress Charts
+              </button>
             </div>
           </div>
         </div>
 
-        <!-- Col 3: Weak Areas & Today's Study Task -->
+        <!-- Col 3: Knowledge Gaps & Dynamic Next Study Action -->
         <div class="space-y-6">
           <!-- Critical Weak Areas Card -->
           <div class="p-5 rounded-2xl glass-card border border-surface-border">
-            <h3 class="text-sm font-bold text-white flex items-center gap-2 mb-3">
-              <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-400"></i> High-Priority Knowledge Gaps
-            </h3>
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-400"></i> Knowledge Gap Tracker
+              </h3>
+              <span id="dashboard-mastery-badge" class="text-[10px] font-mono text-emerald-400"></span>
+            </div>
             <div id="weak-areas-list" class="space-y-2.5">
               <div class="text-xs text-slate-500">Loading gap analysis...</div>
             </div>
           </div>
 
-          <!-- Quick Study Card -->
+          <!-- Dynamic Next Study Action Card -->
           <div class="p-5 rounded-2xl glass-card border border-surface-border">
             <h3 class="text-sm font-bold text-white flex items-center gap-2 mb-3">
-              <i data-lucide="calendar" class="w-4 h-4 text-cyan-400"></i> Today's Study Action
+              <i data-lucide="calendar" class="w-4 h-4 text-cyan-400"></i> Next Study Action
             </h3>
-            <div class="p-3 rounded-lg bg-surface-subtle border border-surface-border">
-              <span class="text-[10px] font-mono text-cyan-400 uppercase">Day 1 • 45 Mins</span>
-              <p class="text-xs font-semibold text-white mt-1">Study Retrieval Metrics: Recall@K & MRR</p>
-              <p class="text-[11px] text-slate-400 mt-1">Understand the RAG Triad and how to benchmark precision on enterprise docs.</p>
-              <button onclick="navigateTo('learning')" class="mt-3 text-xs text-indigo-400 hover:text-indigo-300 font-semibold flex items-center gap-1">
-                View Task Details <i data-lucide="arrow-right" class="w-3 h-3"></i>
-              </button>
+            <div id="today-study-card" class="p-3 rounded-lg bg-surface-subtle border border-surface-border">
+              <div class="text-xs text-slate-500">Loading roadmap status...</div>
             </div>
           </div>
         </div>
@@ -752,39 +768,121 @@ async function renderDashboard(container) {
     </div>
   `;
 
-  // Fetch dashboard data
   loadDashboardData();
 }
 
 async function loadDashboardData() {
   try {
-    const res = await fetch(`${API_BASE}/interviews`, {
-      headers: { 'Authorization': `Bearer ${state.token}` }
-    });
-    if (!res.ok) throw new Error('Failed to load interviews');
-    const interviews = await res.json();
+    const [intRes, gapsRes, analyticsRes] = await Promise.all([
+      fetch(`${API_BASE}/interviews`, { headers: { 'Authorization': `Bearer ${state.token}` } }),
+      fetch(`${API_BASE}/knowledge-gaps`, { headers: { 'Authorization': `Bearer ${state.token}` } }),
+      fetch(`${API_BASE}/analytics/overview`, { headers: { 'Authorization': `Bearer ${state.token}` } })
+    ]);
+
+    if (!intRes.ok) throw new Error('Failed to load interviews');
+    const interviews = await intRes.json();
     state.recentInterviews = interviews;
 
-    document.getElementById('metric-total-count').innerText = interviews.length;
-    document.getElementById('metric-avg-score').innerText = interviews.length > 0 ? '82%' : 'N/A';
-    
-    // Fetch knowledge gaps
-    const gapsRes = await fetch(`${API_BASE}/knowledge-gaps`, {
-      headers: { 'Authorization': `Bearer ${state.token}` }
-    });
     const gaps = gapsRes.ok ? await gapsRes.json() : [];
-    document.getElementById('metric-gaps-count').innerText = gaps.length;
+    const analytics = analyticsRes.ok ? await analyticsRes.json() : null;
 
-    // Fetch learning plans
-    const plansRes = await fetch(`${API_BASE}/learning-plans`, {
-      headers: { 'Authorization': `Bearer ${state.token}` }
-    });
-    const plans = plansRes.ok ? await plansRes.json() : [];
-    let completedTasks = 0;
-    if (plans.length > 0 && plans[0].tasks) {
-      completedTasks = plans[0].tasks.filter(t => t.is_completed).length;
+    // Populate top KPI cards strictly from real computed analytics
+    document.getElementById('metric-total-count').innerText = analytics ? analytics.total_interviews : interviews.length;
+    if (analytics) {
+      document.getElementById('metric-total-sub').innerText = `${analytics.completed_interviews} completed evaluation${analytics.completed_interviews === 1 ? '' : 's'}`;
+      document.getElementById('metric-avg-score').innerText =
+        analytics.average_interview_score != null ? `${Math.round(analytics.average_interview_score)}%` : 'N/A';
+      document.getElementById('metric-avg-sub').innerText =
+        analytics.average_wpm != null ? `Avg pace ${Math.round(analytics.average_wpm)} WPM` : 'Awaiting evaluation';
+
+      const openGaps = analytics.gap_summary.identified + analytics.gap_summary.in_progress;
+      document.getElementById('metric-gaps-count').innerText = openGaps;
+      document.getElementById('metric-gaps-sub').innerText = `${analytics.gap_summary.mastered} mastered (${analytics.gap_summary.mastery_rate_percent}%)`;
+
+      document.getElementById('metric-tasks-completed').innerText =
+        `${analytics.roadmap_summary.completed_tasks}/${analytics.roadmap_summary.total_tasks}`;
+      document.getElementById('metric-tasks-sub').innerText =
+        `${analytics.roadmap_summary.completion_percent}% roadmap complete`;
+
+      const readinessPill = document.getElementById('dashboard-readiness-pill');
+      if (readinessPill && analytics.readiness_score != null) {
+        readinessPill.classList.remove('hidden');
+        readinessPill.innerText = `Readiness: ${analytics.readiness_score}/100`;
+      }
+
+      const masteryBadge = document.getElementById('dashboard-mastery-badge');
+      if (masteryBadge && analytics.gap_summary.total > 0) {
+        masteryBadge.innerText = `${analytics.gap_summary.mastery_rate_percent}% mastered`;
+      }
+
+      // Coaching summary & practice uplift
+      const upliftEl = document.getElementById('dashboard-practice-uplift');
+      if (upliftEl && analytics.practice_stats.total_attempts > 0) {
+        const delta = analytics.practice_stats.score_delta;
+        const deltaLabel = delta != null ? ` (${delta >= 0 ? '+' : ''}${delta} pts progression)` : '';
+        upliftEl.innerText = `${analytics.practice_stats.total_attempts} practice attempt${analytics.practice_stats.total_attempts === 1 ? '' : 's'}${deltaLabel}`;
+      }
+
+      const coachEl = document.getElementById('dashboard-coaching-summary');
+      if (coachEl) {
+        const nextTask = analytics.roadmap_summary.next_pending_task;
+        if (nextTask) {
+          coachEl.innerHTML = `Your top recommended study focus right now is <strong class="text-white">${escapeHtml(nextTask.topic_name)}</strong> (Day ${nextTask.day_number}). Closing high-priority gaps raises your readiness index alongside Practice Studio drills.`;
+        } else if (analytics.completed_interviews > 0) {
+          coachEl.innerHTML = `You have completed all active study roadmap tasks across <strong class="text-white">${analytics.completed_interviews}</strong> evaluated interview session(s). Record a new Practice Studio drill or upload another interview to push your score higher.`;
+        } else {
+          coachEl.innerHTML = `Upload an interview recording or load the interactive demo to unlock rubric-grounded diagnostics, gap tracking, and personalized coaching drills.`;
+        }
+      }
+
+      // Render mini trajectory sparkline when completed sessions exist
+      const trendPreview = document.getElementById('dashboard-trend-preview');
+      if (trendPreview && analytics.score_trend && analytics.score_trend.length > 0) {
+        trendPreview.classList.remove('hidden');
+        trendPreview.innerHTML = `
+          <div class="flex items-center justify-between text-[11px] font-mono text-slate-400 mb-2">
+            <span>Session Score Trajectory (${analytics.score_trend.length} session${analytics.score_trend.length === 1 ? '' : 's'})</span>
+            <span class="text-indigo-300">${analytics.average_interview_score != null ? `Mean: ${analytics.average_interview_score}/100` : ''}</span>
+          </div>
+          ${renderScoreTrendSvg(analytics.score_trend, 110)}
+        `;
+      }
+
+      // Dynamic Next Study Action card
+      const studyCard = document.getElementById('today-study-card');
+      if (studyCard) {
+        const t = analytics.roadmap_summary.next_pending_task;
+        if (t) {
+          studyCard.innerHTML = `
+            <span class="text-[10px] font-mono text-cyan-400 uppercase">Day ${t.day_number} • ${t.estimated_minutes} Mins • ${escapeHtml(t.category)}</span>
+            <p class="text-xs font-semibold text-white mt-1">${escapeHtml(t.title)}</p>
+            <p class="text-[11px] text-slate-400 mt-1 line-clamp-2">${escapeHtml(t.description)}</p>
+            <div class="flex items-center justify-between gap-2 mt-3">
+              <button onclick="completeNextStudyTask('${t.id}')" class="px-2.5 py-1 rounded bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-[11px] font-semibold text-emerald-300 transition flex items-center gap-1">
+                <i data-lucide="check" class="w-3 h-3"></i> Mark Done
+              </button>
+              <button onclick="navigateTo('learning')" class="text-xs text-indigo-400 hover:text-indigo-300 font-semibold flex items-center gap-1">
+                Roadmap <i data-lucide="arrow-right" class="w-3 h-3"></i>
+              </button>
+            </div>
+          `;
+        } else if (analytics.roadmap_summary.total_tasks > 0) {
+          studyCard.innerHTML = `
+            <span class="text-[10px] font-mono text-emerald-400 uppercase">Roadmap Complete</span>
+            <p class="text-xs font-semibold text-white mt-1">All ${analytics.roadmap_summary.total_tasks} Study Tasks Finished</p>
+            <p class="text-[11px] text-slate-400 mt-1">Great momentum! Test your recall in Practice Studio.</p>
+            <button onclick="navigateTo('practice')" class="mt-3 text-xs text-indigo-400 hover:text-indigo-300 font-semibold flex items-center gap-1">
+              Open Practice Studio <i data-lucide="arrow-right" class="w-3 h-3"></i>
+            </button>
+          `;
+        } else {
+          studyCard.innerHTML = `
+            <span class="text-[10px] font-mono text-slate-400 uppercase">No Active Plan</span>
+            <p class="text-xs text-slate-300 mt-1">Analyze an interview or load the demo to generate your 7-day study action plan.</p>
+          `;
+        }
+      }
     }
-    document.getElementById('metric-tasks-completed').innerText = completedTasks;
 
     // Render Interviews
     const listContainer = document.getElementById('recent-interviews-list');
@@ -802,16 +900,16 @@ async function loadDashboardData() {
         <div class="p-3.5 rounded-xl bg-surface-subtle border border-surface-border flex items-center justify-between hover:border-slate-700 transition">
           <div class="space-y-1">
             <div class="flex items-center gap-2">
-              <span class="text-sm font-semibold text-white">${inv.title}</span>
+              <span class="text-sm font-semibold text-white">${escapeHtml(inv.title)}</span>
               <span class="text-[10px] px-2 py-0.5 rounded font-mono ${
                 inv.status === 'completed' ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' :
                 inv.status === 'failed' ? 'bg-rose-500/15 text-rose-400 border border-rose-500/30' :
                 'bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 animate-pulse'
-              }">${inv.status.toUpperCase()}</span>
+              }">${escapeHtml(inv.status.toUpperCase())}</span>
             </div>
             <div class="text-xs text-slate-400 flex items-center gap-3">
-              <span>Role: <strong class="text-slate-300">${inv.target_role}</strong></span>
-              <span>${inv.interview_date || 'Recent'}</span>
+              <span>Role: <strong class="text-slate-300">${escapeHtml(inv.target_role)}</strong></span>
+              <span>${escapeHtml(inv.interview_date || 'Recent')}</span>
               ${inv.duration_seconds > 0 ? `<span>Duration: ${Math.round(inv.duration_seconds)}s</span>` : ''}
             </div>
           </div>
@@ -830,25 +928,322 @@ async function loadDashboardData() {
       `).join('');
     }
 
-    // Render Weak Areas
+    // Render Interactive Weak Areas with Status Toggle
     const weakContainer = document.getElementById('weak-areas-list');
     if (gaps.length === 0) {
       weakContainer.innerHTML = `<div class="text-xs text-slate-400">Complete an interview analysis to populate your weak technical areas.</div>`;
     } else {
-      weakContainer.innerHTML = gaps.slice(0, 3).map(g => `
-        <div class="p-2.5 rounded-lg bg-surface-subtle border border-surface-border text-xs">
-          <div class="flex items-center justify-between mb-1">
-            <span class="font-semibold text-white">${g.topic_name}</span>
-            <span class="text-[10px] font-mono px-1.5 py-0.2 rounded ${g.priority === 'HIGH' ? 'bg-rose-500/15 text-rose-300' : 'bg-amber-500/15 text-amber-300'}">${g.priority}</span>
-          </div>
-          <p class="text-[11px] text-slate-400 line-clamp-2">${g.explanation}</p>
-        </div>
-      `).join('');
+      weakContainer.innerHTML = gaps.slice(0, 4).map(g => renderGapCardHtml(g, 'dashboard')).join('');
     }
 
     if (window.lucide) lucide.createIcons();
   } catch (e) {
     console.error(e);
+  }
+}
+
+function getNextGapStatus(currentStatus) {
+  if (currentStatus === 'IDENTIFIED') return 'IN_PROGRESS';
+  if (currentStatus === 'IN_PROGRESS') return 'MASTERED';
+  return 'IDENTIFIED';
+}
+
+function getGapStatusBadgeClass(status) {
+  if (status === 'MASTERED') return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+  if (status === 'IN_PROGRESS') return 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30';
+  return 'bg-slate-800 text-slate-300 border-slate-700';
+}
+
+function renderGapCardHtml(g, sourceView = 'dashboard') {
+  const nextStatus = getNextGapStatus(g.status);
+  const nextLabel = nextStatus === 'IN_PROGRESS' ? 'Mark In Progress' : nextStatus === 'MASTERED' ? 'Mark Mastered' : 'Reopen Gap';
+  return `
+    <div class="p-3 rounded-lg bg-surface-subtle border border-surface-border text-xs space-y-1.5">
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-semibold text-white truncate">${escapeHtml(g.topic_name)}</span>
+        <span class="text-[10px] font-mono px-1.5 py-0.2 rounded flex-shrink-0 ${g.priority === 'HIGH' ? 'bg-rose-500/15 text-rose-300' : 'bg-amber-500/15 text-amber-300'}">${escapeHtml(g.priority)}</span>
+      </div>
+      <p class="text-[11px] text-slate-400 line-clamp-2">${escapeHtml(g.explanation)}</p>
+      <div class="flex items-center justify-between pt-1">
+        <span class="text-[10px] font-mono px-2 py-0.5 rounded border ${getGapStatusBadgeClass(g.status)}">${escapeHtml(g.status)}</span>
+        <button onclick="cycleGapStatus('${g.id}', '${nextStatus}', '${sourceView}')" class="text-[11px] text-indigo-300 hover:text-indigo-200 font-medium hover:underline">
+          ${nextLabel} →
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+async function cycleGapStatus(gapId, newStatus, sourceView = 'dashboard') {
+  try {
+    const res = await fetch(`${API_BASE}/knowledge-gaps/${gapId}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${state.token}`
+      },
+      body: JSON.stringify({ status: newStatus })
+    });
+    if (!res.ok) throw new Error('Failed to update knowledge gap status');
+    showToast(`Gap status updated to ${newStatus}`, 'success');
+    if (sourceView === 'analytics') {
+      loadAnalyticsData();
+    } else {
+      loadDashboardData();
+    }
+  } catch (e) {
+    showToast(e.message, 'error');
+  }
+}
+
+async function completeNextStudyTask(taskId) {
+  try {
+    const res = await fetch(`${API_BASE}/learning-tasks/${taskId}`, {
+      method: 'PATCH',
+      headers: { 'Authorization': `Bearer ${state.token}` }
+    });
+    if (!res.ok) throw new Error('Failed to update task');
+    showToast('Study task marked completed!', 'success');
+    loadDashboardData();
+  } catch (e) {
+    showToast(e.message, 'error');
+  }
+}
+
+function renderScoreTrendSvg(points, height = 140) {
+  const valid = points.filter(p => p.score != null);
+  if (valid.length === 0) {
+    return `<div class="text-xs text-slate-500 py-6 text-center">No scored interview sessions yet.</div>`;
+  }
+  const width = 520;
+  const padX = 28;
+  const padY = 18;
+  const innerW = width - padX * 2;
+  const innerH = height - padY * 2;
+
+  const coords = valid.map((pt, idx) => {
+    const x = valid.length === 1 ? width / 2 : padX + (idx / (valid.length - 1)) * innerW;
+    const clamped = Math.max(0, Math.min(100, pt.score));
+    const y = padY + ((100 - clamped) / 100) * innerH;
+    return { x, y, pt };
+  });
+
+  const linePts = coords.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+  const areaPts = coords.length >= 2
+    ? `${coords[0].x.toFixed(1)},${(height - padY).toFixed(1)} ${linePts} ${coords[coords.length - 1].x.toFixed(1)},${(height - padY).toFixed(1)}`
+    : '';
+
+  return `
+    <svg viewBox="0 0 ${width} ${height}" class="w-full overflow-visible">
+      <defs>
+        <linearGradient id="scoreAreaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#6366F1" stop-opacity="0.35"/>
+          <stop offset="100%" stop-color="#06B6D4" stop-opacity="0.02"/>
+        </linearGradient>
+      </defs>
+      <line x1="${padX}" y1="${padY + innerH * 0.25}" x2="${width - padX}" y2="${padY + innerH * 0.25}" stroke="rgba(255,255,255,0.06)" stroke-dasharray="3 3"/>
+      <line x1="${padX}" y1="${padY + innerH * 0.5}" x2="${width - padX}" y2="${padY + innerH * 0.5}" stroke="rgba(255,255,255,0.06)" stroke-dasharray="3 3"/>
+      ${areaPts ? `<polygon points="${areaPts}" fill="url(#scoreAreaGrad)"/>` : ''}
+      ${coords.length >= 2 ? `<polyline fill="none" stroke="#6366F1" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${linePts}"/>` : ''}
+      ${coords.map((c, idx) => `
+        <g>
+          <title>${escapeHtml(c.pt.title)} (${escapeHtml(c.pt.date || '')}): ${c.pt.score}/100${c.pt.speaking_rate_wpm ? ` • ${c.pt.speaking_rate_wpm} WPM` : ''}</title>
+          <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4.5" fill="#06B6D4" stroke="#0F172A" stroke-width="2"/>
+          <text x="${c.x.toFixed(1)}" y="${(c.y - 9).toFixed(1)}" text-anchor="middle" fill="#E2E8F0" font-size="10" font-family="JetBrains Mono, monospace">${c.pt.score}%</text>
+          <text x="${c.x.toFixed(1)}" y="${(height - 3).toFixed(1)}" text-anchor="middle" fill="#64748B" font-size="9" font-family="JetBrains Mono, monospace">S${idx + 1}</text>
+        </g>
+      `).join('')}
+    </svg>
+  `;
+}
+
+// -------------------------------------------------------------
+// 3B. DEDICATED PROGRESS & ANALYTICS HUB
+// -------------------------------------------------------------
+let activeGapStatusFilter = 'ALL';
+
+async function renderAnalytics(container) {
+  container.innerHTML = `
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <span class="text-xs font-mono uppercase tracking-wider text-cyan-400">Longitudinal Coaching Telemetry</span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-white mt-0.5">Progress & Readiness Analytics</h1>
+          <p class="text-xs sm:text-sm text-slate-400 mt-1">
+            Cross-session rubric trends, communication pace consistency, practice uplift, and knowledge gap mastery.
+          </p>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <button onclick="navigateTo('practice')" class="px-3.5 py-2 rounded-lg bg-surface-elevated border border-surface-border text-xs font-semibold text-slate-200 hover:text-white transition flex items-center gap-1.5">
+            <i data-lucide="mic" class="w-4 h-4 text-rose-400"></i> Practice Studio
+          </button>
+          <button onclick="navigateTo('upload')" class="px-4 py-2 rounded-lg gradient-accent text-xs font-semibold text-white shadow-md transition flex items-center gap-1.5">
+            <i data-lucide="upload" class="w-4 h-4"></i> New Session
+          </button>
+        </div>
+      </div>
+
+      <div id="analytics-hub-content" class="space-y-6">
+        <div class="text-center py-14 text-xs text-slate-500">Aggregating longitudinal performance telemetry...</div>
+      </div>
+    </div>
+  `;
+
+  loadAnalyticsData();
+}
+
+function setGapStatusFilter(status) {
+  activeGapStatusFilter = status;
+  loadAnalyticsData();
+}
+
+async function loadAnalyticsData() {
+  try {
+    const [anRes, gapRes] = await Promise.all([
+      fetch(`${API_BASE}/analytics/overview`, { headers: { 'Authorization': `Bearer ${state.token}` } }),
+      fetch(`${API_BASE}/knowledge-gaps`, { headers: { 'Authorization': `Bearer ${state.token}` } })
+    ]);
+    if (!anRes.ok) throw new Error('Failed to load analytics');
+    const data = await anRes.json();
+    const allGaps = gapRes.ok ? await gapRes.json() : [];
+
+    const filteredGaps = activeGapStatusFilter === 'ALL'
+      ? allGaps
+      : allGaps.filter(g => g.status === activeGapStatusFilter);
+
+    const rubricItems = [
+      { key: 'relevance', label: 'Question Relevance', color: 'bg-indigo-500' },
+      { key: 'factual_accuracy', label: 'Factual Accuracy', color: 'bg-emerald-500' },
+      { key: 'technical_completeness', label: 'Technical Completeness', color: 'bg-cyan-500' },
+      { key: 'clarity', label: 'Explanation Clarity', color: 'bg-blue-500' },
+      { key: 'logical_structure', label: 'Logical Structure', color: 'bg-violet-500' },
+      { key: 'depth', label: 'Architectural Depth', color: 'bg-amber-500' },
+    ];
+
+    const root = document.getElementById('analytics-hub-content');
+    if (!root) return;
+
+    const delta = data.practice_stats.score_delta;
+    const deltaText = delta == null ? '—' : `${delta >= 0 ? '+' : ''}${delta} pts`;
+
+    root.innerHTML = `
+      <!-- KPI Summary Row -->
+      <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+        <div class="p-4 rounded-xl glass-card border border-indigo-500/30">
+          <span class="text-[11px] font-mono text-indigo-300 uppercase">Readiness Index</span>
+          <div class="text-2xl font-black text-white mt-1">${data.readiness_score != null ? `${data.readiness_score}/100` : 'N/A'}</div>
+          <div class="w-full bg-slate-800 h-1.5 rounded-full mt-2 overflow-hidden">
+            <div class="h-full gradient-accent rounded-full" style="width: ${data.readiness_score || 0}%"></div>
+          </div>
+        </div>
+        <div class="p-4 rounded-xl glass-card border border-surface-border">
+          <span class="text-[11px] font-mono text-slate-400 uppercase">Interview Mean</span>
+          <div class="text-2xl font-bold text-emerald-400 mt-1">${data.average_interview_score != null ? `${data.average_interview_score}%` : 'N/A'}</div>
+          <span class="text-[11px] text-slate-400">${data.completed_interviews} evaluated session(s)</span>
+        </div>
+        <div class="p-4 rounded-xl glass-card border border-surface-border">
+          <span class="text-[11px] font-mono text-slate-400 uppercase">Speech Cadence</span>
+          <div class="text-2xl font-bold text-cyan-400 mt-1">${data.average_wpm != null ? `${data.average_wpm} WPM` : 'N/A'}</div>
+          <span class="text-[11px] text-slate-400">${data.total_filler_words} total filler words</span>
+        </div>
+        <div class="p-4 rounded-xl glass-card border border-surface-border">
+          <span class="text-[11px] font-mono text-slate-400 uppercase">Gap Mastery</span>
+          <div class="text-2xl font-bold text-amber-400 mt-1">${data.gap_summary.mastery_rate_percent}%</div>
+          <span class="text-[11px] text-slate-400">${data.gap_summary.mastered}/${data.gap_summary.total} gaps mastered</span>
+        </div>
+        <div class="p-4 rounded-xl glass-card border border-surface-border">
+          <span class="text-[11px] font-mono text-slate-400 uppercase">Practice Uplift</span>
+          <div class="text-2xl font-bold text-white mt-1">${deltaText}</div>
+          <span class="text-[11px] text-slate-400">${data.practice_stats.total_attempts} drill attempt(s)</span>
+        </div>
+      </div>
+
+      <!-- Charts Row -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Session Trajectory -->
+        <div class="lg:col-span-7 p-6 rounded-2xl glass-card border border-surface-border space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-bold text-white flex items-center gap-2">
+              <i data-lucide="activity" class="w-4 h-4 text-cyan-400"></i> Score Progression Across Sessions
+            </h3>
+            <span class="text-[11px] font-mono text-slate-400">${data.score_trend.length} data point(s)</span>
+          </div>
+          <div class="p-3 rounded-xl bg-surface-subtle/60 border border-surface-border">
+            ${renderScoreTrendSvg(data.score_trend, 175)}
+          </div>
+          ${data.score_trend.length > 0 ? `
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              ${data.score_trend.slice(-4).map((pt, idx) => `
+                <div onclick="openReport('${pt.interview_id}')" class="p-2.5 rounded-lg bg-surface-subtle border border-surface-border hover:border-indigo-500/40 cursor-pointer transition flex items-center justify-between">
+                  <div class="truncate pr-2">
+                    <span class="font-semibold text-white block truncate">${escapeHtml(pt.title)}</span>
+                    <span class="text-[10px] text-slate-400 font-mono">${escapeHtml(pt.date || 'Recent')}${pt.speaking_rate_wpm ? ` • ${pt.speaking_rate_wpm} WPM` : ''}</span>
+                  </div>
+                  <span class="font-mono font-bold text-indigo-300 flex-shrink-0">${pt.score != null ? `${pt.score}%` : '--'}</span>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+        </div>
+
+        <!-- 6-Dimension Rubric Averages -->
+        <div class="lg:col-span-5 p-6 rounded-2xl glass-card border border-surface-border space-y-4">
+          <h3 class="text-base font-bold text-white flex items-center gap-2">
+            <i data-lucide="sliders" class="w-4 h-4 text-indigo-400"></i> 6-Dimension Rubric Profile
+          </h3>
+          <div class="space-y-3 text-xs">
+            ${rubricItems.map(item => {
+              const val = data.rubric_averages[item.key];
+              const pct = val != null ? Math.round(val) : 0;
+              return `
+                <div>
+                  <div class="flex justify-between text-slate-300 mb-1">
+                    <span>${item.label}</span>
+                    <span class="font-mono text-white font-semibold">${val != null ? `${val}%` : 'N/A'}</span>
+                  </div>
+                  <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                    <div class="h-full ${item.color} rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      </div>
+
+      <!-- Knowledge Gap Mastery Board -->
+      <div class="p-6 rounded-2xl glass-card border border-surface-border space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-bold text-white flex items-center gap-2">
+              <i data-lucide="layers" class="w-4 h-4 text-amber-400"></i> Knowledge Gap Mastery Board
+            </h3>
+            <p class="text-xs text-slate-400 mt-0.5">Advance concepts through Identified → In Progress → Mastered as you close gaps.</p>
+          </div>
+          <div class="flex items-center gap-1.5 text-[11px] font-mono bg-surface-subtle p-1 rounded-lg border border-surface-border">
+            ${['ALL', 'IDENTIFIED', 'IN_PROGRESS', 'MASTERED'].map(st => `
+              <button onclick="setGapStatusFilter('${st}')" class="px-2.5 py-1 rounded transition ${activeGapStatusFilter === st ? 'bg-indigo-600 text-white font-bold' : 'text-slate-400 hover:text-white'}">
+                ${st.replace('_', ' ')}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        ${filteredGaps.length === 0 ? `
+          <div class="p-8 text-center text-xs text-slate-400 border border-dashed border-surface-border rounded-xl">
+            No knowledge gaps match the "${activeGapStatusFilter.replace('_', ' ')}" filter.
+          </div>
+        ` : `
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            ${filteredGaps.map(g => renderGapCardHtml(g, 'analytics')).join('')}
+          </div>
+        `}
+      </div>
+    `;
+
+    if (window.lucide) lucide.createIcons();
+  } catch (e) {
+    showToast(e.message, 'error');
   }
 }
 
@@ -2548,6 +2943,11 @@ async function renderPractice(container, defaultQId) {
       <div id="practice-evaluation-card" class="hidden">
         <!-- Dynamically injected after evaluation -->
       </div>
+
+      <!-- Attempt History & Progression Timeline -->
+      <div id="practice-history-card" class="hidden">
+        <!-- Dynamically populated from /practice-questions/{id}/attempts -->
+      </div>
     </div>
   `;
 
@@ -2601,6 +3001,66 @@ function handlePracticeQChange() {
         </div>
       ` : ''}
     `;
+    loadPracticeAttemptHistory(currentQ.id);
+  }
+}
+
+async function loadPracticeAttemptHistory(questionId) {
+  const histCard = document.getElementById('practice-history-card');
+  if (!histCard || !questionId) return;
+
+  try {
+    const res = await fetch(`${API_BASE}/practice-questions/${questionId}/attempts`, {
+      headers: { 'Authorization': `Bearer ${state.token}` }
+    });
+    if (!res.ok) return;
+    const attempts = await res.json();
+
+    if (!attempts || attempts.length === 0) {
+      histCard.classList.add('hidden');
+      histCard.innerHTML = '';
+      return;
+    }
+
+    const firstScore = attempts[0].score;
+    const latestScore = attempts[attempts.length - 1].score;
+    const delta = attempts.length >= 2 ? latestScore - firstScore : null;
+
+    histCard.classList.remove('hidden');
+    histCard.innerHTML = `
+      <div class="p-5 rounded-2xl glass-card border border-surface-border space-y-3">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <i data-lucide="history" class="w-4 h-4 text-indigo-400"></i> Attempt Progression History (${attempts.length})
+          </h3>
+          ${delta != null ? `
+            <span class="text-xs font-mono px-2.5 py-0.5 rounded-full ${delta >= 0 ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'}">
+              Progression: ${delta >= 0 ? '+' : ''}${delta} pts since Attempt #1
+            </span>
+          ` : ''}
+        </div>
+        <div class="space-y-2">
+          ${[...attempts].reverse().map(a => `
+            <div class="p-3 rounded-xl bg-surface-subtle border border-surface-border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="space-y-1">
+                <div class="flex items-center gap-2">
+                  <span class="font-mono font-bold text-indigo-300">Attempt #${a.attempt_number}</span>
+                  <span class="text-[10px] font-mono text-slate-400">${Math.round(a.duration_seconds)}s duration</span>
+                  ${(a.addressed_gaps || []).length > 0 ? `<span class="text-[10px] font-mono text-emerald-300">• ${a.addressed_gaps.length} gap(s) addressed</span>` : ''}
+                </div>
+                <p class="text-[11px] text-slate-400 line-clamp-2">${escapeHtml(a.feedback_text)}</p>
+              </div>
+              <div class="flex items-center gap-2 flex-shrink-0">
+                <span class="text-base font-extrabold ${a.score >= 80 ? 'text-emerald-400' : a.score >= 65 ? 'text-indigo-400' : 'text-amber-400'}">${a.score}/100</span>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+    if (window.lucide) lucide.createIcons();
+  } catch (e) {
+    console.error(e);
   }
 }
 
@@ -2724,6 +3184,7 @@ async function submitPracticeAnswer() {
     `;
 
     showToast('Practice evaluation complete!', 'success');
+    loadPracticeAttemptHistory(select.value);
     if (window.lucide) lucide.createIcons();
     window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
   } catch (e) {
@@ -2935,6 +3396,16 @@ async function saveProfileSettings() {
 }
 
 // -------------------------------------------------------------
+// ESCAPE HTML UTILITY
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 // TOAST NOTIFICATION UTILITY
 // -------------------------------------------------------------
 function showToast(message, type = 'info') {

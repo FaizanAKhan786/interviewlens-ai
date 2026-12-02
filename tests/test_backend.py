@@ -13,9 +13,9 @@ from services.api.models.entities import (
 from services.api.schemas.user import UserCreate, UserLogin, UserProfileUpdate
 from services.api.schemas.interview import (
     InterviewCreate, TranscriptUpdate, SpeakerAssignRequest,
-    PracticeAttemptCreate
+    PracticeAttemptCreate, KnowledgeGapStatusUpdate
 )
-from services.api.routers import auth, interviews, transcripts, learning, practice, exports
+from services.api.routers import auth, interviews, transcripts, learning, practice, exports, analytics
 from services.worker.pipeline import run_analysis_pipeline
 
 TEST_DB_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "test_interviewlens.db"))
@@ -401,3 +401,82 @@ def test_report_without_evaluation_has_no_invented_score(db):
     assert report.overall_performance_score is None
     pdf = exports.export_interview_pdf(interview.id, current_user=user, db=db)
     assert b"Not evaluated" in pdf.body or pdf.status_code == 200
+
+
+# 13. Longitudinal Analytics Overview & Readiness Engine
+def test_analytics_overview_computes_real_metrics_and_isolates_users(db):
+    user_a = db.query(User).filter(User.email == "candidate.alpha@interviewlens.ai").first()
+    overview = analytics.get_analytics_overview(current_user=user_a, db=db)
+
+    assert overview.completed_interviews >= 1
+    assert overview.average_interview_score is not None
+    assert overview.readiness_score is not None
+    assert 0 <= overview.readiness_score <= 100
+    assert overview.average_wpm is not None and overview.average_wpm > 100
+    assert overview.rubric_averages.relevance is not None
+    assert len(overview.score_trend) >= 1
+    assert overview.roadmap_summary.total_tasks == 7
+    assert overview.roadmap_summary.completed_tasks >= 1
+    assert overview.roadmap_summary.next_pending_task is not None
+    assert overview.practice_stats.total_attempts >= 1
+
+    # Fresh user with only an unevaluated interview must never receive invented scores
+    fresh_res = auth.register(
+        UserCreate(email="candidate.gamma@interviewlens.ai", full_name="Gamma Candidate", password="Password123!"),
+        db=db,
+    )
+    fresh_user = db.query(User).filter(User.id == fresh_res.user.id).first()
+    interviews.create_interview(
+        InterviewCreate(title="Pending Recording", consent_given=True),
+        current_user=fresh_user,
+        db=db,
+    )
+    fresh_overview = analytics.get_analytics_overview(current_user=fresh_user, db=db)
+    assert fresh_overview.total_interviews == 1
+    assert fresh_overview.completed_interviews == 0
+    assert fresh_overview.average_interview_score is None
+    assert fresh_overview.readiness_score is None
+    assert fresh_overview.average_wpm is None
+    assert fresh_overview.gap_summary.total == 0
+    assert fresh_overview.practice_stats.total_attempts == 0
+
+
+# 14. Knowledge Gap Lifecycle Status & Ownership Isolation
+def test_knowledge_gap_status_lifecycle_and_isolation(db):
+    user_a = db.query(User).filter(User.email == "candidate.alpha@interviewlens.ai").first()
+    user_b = db.query(User).filter(User.email == "candidate.beta@interviewlens.ai").first()
+
+    gaps = learning.list_knowledge_gaps(current_user=user_a, db=db)
+    assert len(gaps) > 0
+    target_gap = gaps[0]
+
+    # Advance status: IDENTIFIED -> IN_PROGRESS -> MASTERED
+    in_prog = learning.update_knowledge_gap_status(
+        target_gap.id,
+        KnowledgeGapStatusUpdate(status="IN_PROGRESS"),
+        current_user=user_a,
+        db=db,
+    )
+    assert in_prog.status == "IN_PROGRESS"
+
+    mastered = learning.update_knowledge_gap_status(
+        target_gap.id,
+        KnowledgeGapStatusUpdate(status="MASTERED"),
+        current_user=user_a,
+        db=db,
+    )
+    assert mastered.status == "MASTERED"
+
+    # Filtered list query honors status_filter
+    mastered_list = learning.list_knowledge_gaps(status_filter="MASTERED", current_user=user_a, db=db)
+    assert any(g.id == target_gap.id for g in mastered_list)
+
+    # User B cannot mutate User A's knowledge gap -> 404
+    with pytest.raises(HTTPException) as exc:
+        learning.update_knowledge_gap_status(
+            target_gap.id,
+            KnowledgeGapStatusUpdate(status="IDENTIFIED"),
+            current_user=user_b,
+            db=db,
+        )
+    assert exc.value.status_code == 404

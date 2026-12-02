@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
 from services.api.core.config import settings
 from services.api.core.database import engine, Base
-from services.api.routers import auth, interviews, transcripts, learning, practice, exports
+from services.api.routers import auth, interviews, transcripts, learning, practice, exports, analytics
 
 # Initialize database tables on startup
 Base.metadata.create_all(bind=engine)
@@ -14,7 +14,7 @@ Base.metadata.create_all(bind=engine)
 app = FastAPI(
     title=settings.PROJECT_NAME,
     description="Intelligent interview analysis, rubric-based technical coaching, and personalized career roadmaps.",
-    version="1.1.5"
+    version="2.0.0"
 )
 
 # CORS Middleware
@@ -33,6 +33,7 @@ app.include_router(transcripts.router, prefix=settings.API_V1_STR)
 app.include_router(learning.router, prefix=settings.API_V1_STR)
 app.include_router(practice.router, prefix=settings.API_V1_STR)
 app.include_router(exports.router, prefix=settings.API_V1_STR)
+app.include_router(analytics.router, prefix=settings.API_V1_STR)
 
 # Healthcheck
 @app.get("/health", tags=["System"])

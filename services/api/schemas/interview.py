@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, ConfigDict
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Literal
 from datetime import datetime
 
 class InterviewCreate(BaseModel):
@@ -215,3 +215,76 @@ class PracticeAttemptOut(BaseModel):
     remaining_gaps: List[str]
     feedback_text: str
     created_at: datetime
+
+
+class KnowledgeGapStatusUpdate(BaseModel):
+    status: Literal["IDENTIFIED", "IN_PROGRESS", "MASTERED"]
+
+
+class InterviewTrendPoint(BaseModel):
+    interview_id: str
+    title: str
+    target_role: str
+    date: Optional[str] = None
+    score: Optional[int] = None
+    speaking_rate_wpm: Optional[float] = None
+    filler_words_count: Optional[int] = None
+
+
+class RubricDimensionAverages(BaseModel):
+    relevance: Optional[float] = None
+    factual_accuracy: Optional[float] = None
+    technical_completeness: Optional[float] = None
+    clarity: Optional[float] = None
+    logical_structure: Optional[float] = None
+    depth: Optional[float] = None
+
+
+class GapSummaryOut(BaseModel):
+    total: int
+    identified: int
+    in_progress: int
+    mastered: int
+    high_priority: int
+    mastery_rate_percent: float
+
+
+class PracticeStatsOut(BaseModel):
+    total_attempts: int
+    questions_practiced: int
+    average_score: Optional[float] = None
+    best_score: Optional[int] = None
+    latest_score: Optional[int] = None
+    score_delta: Optional[int] = None
+
+
+class NextStudyTaskOut(BaseModel):
+    id: str
+    plan_id: str
+    day_number: int
+    title: str
+    description: str
+    topic_name: str
+    estimated_minutes: int
+    category: str
+
+
+class RoadmapSummaryOut(BaseModel):
+    total_tasks: int
+    completed_tasks: int
+    completion_percent: float
+    next_pending_task: Optional[NextStudyTaskOut] = None
+
+
+class AnalyticsOverviewOut(BaseModel):
+    total_interviews: int
+    completed_interviews: int
+    average_interview_score: Optional[float] = None
+    readiness_score: Optional[int] = None
+    average_wpm: Optional[float] = None
+    total_filler_words: int
+    rubric_averages: RubricDimensionAverages
+    score_trend: List[InterviewTrendPoint] = []
+    gap_summary: GapSummaryOut
+    practice_stats: PracticeStatsOut
+    roadmap_summary: RoadmapSummaryOut
