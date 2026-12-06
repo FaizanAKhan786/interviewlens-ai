@@ -1737,7 +1737,7 @@ async function renderReport(container, interviewId) {
               <!-- Scrollable Segment List -->
               <div class="space-y-2 overflow-y-auto max-h-[290px] pr-1" id="transcript-scroll-box">
                 ${(transcriptData?.segments || []).map(seg => `
-                  <div id="segment-${Math.round(seg.start_time)}" data-speaker="${seg.speaker_tag}" data-text="${encodeURIComponent(seg.text)}" onclick="seekTo(${seg.start_time})" class="transcript-segment-card p-2.5 rounded-lg border border-surface-border text-xs cursor-pointer hover:border-indigo-500/50 transition ${seg.speaker_tag === 'Speaker 1' ? 'bg-surface-subtle/70 text-slate-300' : 'bg-background/50 text-indigo-200'}">
+                  <div id="segment-${Math.round(seg.start_time)}" data-start="${seg.start_time}" data-end="${seg.end_time}" data-speaker="${seg.speaker_tag}" data-text="${encodeURIComponent(seg.text)}" onclick="seekTo(${seg.start_time})" class="transcript-segment-card p-2.5 rounded-lg border border-surface-border text-xs cursor-pointer hover:border-indigo-500/50 transition ${seg.speaker_tag === 'Speaker 1' ? 'bg-surface-subtle/70 text-slate-300' : 'bg-background/50 text-indigo-200'}">
                     <div class="flex items-center justify-between font-mono text-[10px] text-slate-400 mb-1">
                       <span class="font-bold ${seg.speaker_tag === 'Speaker 1' ? 'text-cyan-400' : 'text-indigo-400'}">${seg.speaker_tag === 'Speaker 1' ? 'Interviewer' : 'Candidate'}</span>
                       <span>${formatTime(seg.start_time)} - ${formatTime(seg.end_time)}</span>
@@ -2599,6 +2599,30 @@ function updatePlayerUI() {
   const fill = document.getElementById('scrubber-fill');
   if (timecode) timecode.innerText = `${formatTime(state.mediaTime)} / 02:25`;
   if (fill) fill.style.width = `${(state.mediaTime / 145.0) * 100}%`;
+  syncActiveTranscriptSegment();
+}
+
+function syncActiveTranscriptSegment() {
+  const scrollBox = document.getElementById('transcript-scroll-box');
+  if (!scrollBox) return;
+  const cards = scrollBox.querySelectorAll('.transcript-segment-card');
+  let activeCard = null;
+
+  cards.forEach(card => {
+    const start = parseFloat(card.getAttribute('data-start') || '-1');
+    const end = parseFloat(card.getAttribute('data-end') || '-1');
+    const isActive = state.mediaTime >= start && state.mediaTime < end;
+    if (isActive && !card.classList.contains('hidden')) {
+      card.classList.add('ring-1', 'ring-indigo-400', 'border-indigo-400/70', 'bg-indigo-950/35');
+      activeCard = card;
+    } else {
+      card.classList.remove('ring-1', 'ring-indigo-400', 'border-indigo-400/70', 'bg-indigo-950/35');
+    }
+  });
+
+  if (activeCard && state.isPlaying) {
+    activeCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
 }
 
 function seekTo(seconds) {
