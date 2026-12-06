@@ -2897,7 +2897,51 @@ async function renderPractice(container, defaultQId) {
             Re-record weak interview answers and verify which gaps you've closed.
           </p>
         </div>
+        <button onclick="toggleCustomQuestionForm()" class="px-3.5 py-2 rounded-lg bg-surface-elevated hover:bg-surface-subtle border border-surface-border text-xs font-semibold text-indigo-300 transition flex items-center gap-1.5 self-start sm:self-auto">
+          <i data-lucide="plus-circle" class="w-4 h-4"></i> Add Custom Question
+        </button>
       </div>
+
+      <!-- Collapsible Custom Practice Question Form -->
+      <form id="custom-question-drawer" onsubmit="handleCreatePracticeQuestion(event)" class="hidden p-5 rounded-2xl glass-card border border-indigo-500/30 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <i data-lucide="sparkles" class="w-4 h-4 text-indigo-400"></i> Author Custom Drill Question
+          </h3>
+          <button type="button" onclick="toggleCustomQuestionForm(false)" class="text-xs text-slate-400 hover:text-white">Cancel</button>
+        </div>
+        <div>
+          <label class="block text-[11px] font-medium text-slate-300 mb-1">Interview Question Prompt *</label>
+          <input type="text" id="custom-q-text" required minlength="8" placeholder="e.g. How would you handle KV-cache memory pressure during concurrent LLM serving?" class="w-full px-3 py-2 rounded-lg bg-surface-subtle border border-surface-border text-xs text-white focus:outline-none focus:border-indigo-500">
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div>
+            <label class="block text-[11px] font-medium text-slate-300 mb-1">Category</label>
+            <input type="text" id="custom-q-cat" value="System Design" class="w-full px-3 py-2 rounded-lg bg-surface-subtle border border-surface-border text-xs text-white focus:outline-none focus:border-indigo-500">
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-300 mb-1">Difficulty</label>
+            <select id="custom-q-diff" class="w-full px-3 py-2 rounded-lg bg-surface-subtle border border-surface-border text-xs text-white focus:outline-none focus:border-indigo-500">
+              <option value="BEGINNER">Beginner</option>
+              <option value="INTERMEDIATE" selected>Intermediate</option>
+              <option value="ADVANCED">Advanced</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-300 mb-1">Target Concepts (comma-separated)</label>
+            <input type="text" id="custom-q-concepts" placeholder="PagedAttention, Quantization, Batching" class="w-full px-3 py-2 rounded-lg bg-surface-subtle border border-surface-border text-xs text-white focus:outline-none focus:border-indigo-500">
+          </div>
+        </div>
+        <div>
+          <label class="block text-[11px] font-medium text-slate-300 mb-1">Preparation Tip (Optional)</label>
+          <input type="text" id="custom-q-tip" placeholder="Discuss trade-offs between throughput and tail latency (p99 TTFT)." class="w-full px-3 py-2 rounded-lg bg-surface-subtle border border-surface-border text-xs text-white focus:outline-none focus:border-indigo-500">
+        </div>
+        <div class="flex justify-end">
+          <button type="submit" class="px-4 py-2 rounded-lg gradient-accent text-xs font-semibold text-white shadow hover:opacity-95 transition">
+            Save & Practice Question
+          </button>
+        </div>
+      </form>
 
       <!-- Question Selector -->
       <div class="p-5 rounded-2xl glass-card border border-surface-border space-y-4">
@@ -2962,6 +3006,58 @@ async function renderPractice(container, defaultQId) {
 }
 
 let activePracticeQuestions = [];
+
+function toggleCustomQuestionForm(forceState) {
+  const drawer = document.getElementById('custom-question-drawer');
+  if (!drawer) return;
+  const shouldShow = forceState !== undefined ? forceState : drawer.classList.contains('hidden');
+  if (shouldShow) {
+    drawer.classList.remove('hidden');
+  } else {
+    drawer.classList.add('hidden');
+  }
+  if (window.lucide) lucide.createIcons();
+}
+
+async function handleCreatePracticeQuestion(e) {
+  e.preventDefault();
+  const questionText = document.getElementById('custom-q-text')?.value.trim();
+  const category = document.getElementById('custom-q-cat')?.value.trim() || 'Technical';
+  const difficulty = document.getElementById('custom-q-diff')?.value || 'INTERMEDIATE';
+  const conceptsRaw = document.getElementById('custom-q-concepts')?.value || '';
+  const tips = document.getElementById('custom-q-tip')?.value.trim() || null;
+
+  const expectedConcepts = conceptsRaw
+    .split(',')
+    .map(c => c.trim())
+    .filter(c => c.length > 0);
+
+  try {
+    const res = await fetch(`${API_BASE}/practice-questions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${state.token}`
+      },
+      body: JSON.stringify({
+        question_text: questionText,
+        category,
+        difficulty,
+        priority: 'HIGH',
+        preparation_tips: tips,
+        expected_key_concepts: expectedConcepts
+      })
+    });
+    if (!res.ok) throw new Error('Failed to create custom practice question');
+    const created = await res.json();
+    toggleCustomQuestionForm(false);
+    document.getElementById('custom-question-drawer')?.reset();
+    showToast('Custom drill question added!', 'success');
+    await loadPracticeQuestions(created.id);
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
 
 async function loadPracticeQuestions(defaultQId) {
   try {

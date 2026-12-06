@@ -13,7 +13,7 @@ from services.api.models.entities import (
 from services.api.schemas.user import UserCreate, UserLogin, UserProfileUpdate
 from services.api.schemas.interview import (
     InterviewCreate, TranscriptUpdate, SpeakerAssignRequest,
-    PracticeAttemptCreate, KnowledgeGapStatusUpdate
+    PracticeAttemptCreate, PracticeQuestionCreate, KnowledgeGapStatusUpdate
 )
 from services.api.routers import auth, interviews, transcripts, learning, practice, exports, analytics
 from services.worker.pipeline import run_analysis_pipeline
@@ -487,3 +487,33 @@ def test_knowledge_gap_status_lifecycle_and_isolation(db):
             db=db,
         )
     assert exc.value.status_code == 404
+
+
+# 15. Custom Practice Question Creation & Ownership Scoping
+def test_create_custom_practice_question_and_isolation(db):
+    user_a = db.query(User).filter(User.email == "candidate.alpha@interviewlens.ai").first()
+    user_b = db.query(User).filter(User.email == "candidate.beta@interviewlens.ai").first()
+
+    created = practice.create_practice_question(
+        PracticeQuestionCreate(
+            question_text="How does PagedAttention prevent KV-cache fragmentation under high concurrency?",
+            category="LLM Serving",
+            difficulty="ADVANCED",
+            priority="HIGH",
+            preparation_tips="Cover virtual memory paging and continuous batching.",
+            expected_key_concepts=["PagedAttention", "KV Cache", "Continuous Batching"],
+        ),
+        current_user=user_a,
+        db=db,
+    )
+    assert created.source_type == "USER_CUSTOM"
+    assert created.difficulty == "ADVANCED"
+    assert "PagedAttention" in created.expected_key_concepts
+
+    # Visible to User A
+    user_a_questions = practice.list_practice_questions(current_user=user_a, db=db)
+    assert any(q.id == created.id for q in user_a_questions)
+
+    # Not visible to User B
+    user_b_questions = practice.list_practice_questions(current_user=user_b, db=db)
+    assert not any(q.id == created.id for q in user_b_questions)

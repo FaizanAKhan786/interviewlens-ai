@@ -186,6 +186,15 @@ class ReportOut(BaseModel):
     primary_strengths: List[str]
     critical_improvement_areas: List[str]
 
+class PracticeQuestionCreate(BaseModel):
+    question_text: str = Field(..., min_length=8, max_length=1000)
+    category: str = Field(default="Technical", min_length=2, max_length=100)
+    difficulty: Literal["BEGINNER", "INTERMEDIATE", "ADVANCED"] = "INTERMEDIATE"
+    priority: Literal["HIGH", "MEDIUM", "LOW"] = "MEDIUM"
+    preparation_tips: Optional[str] = Field(default=None, max_length=1000)
+    expected_key_concepts: List[str] = Field(default_factory=list, max_length=15)
+
+
 class PracticeQuestionOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str

@@ -11,6 +11,7 @@ from services.api.models.entities import (
     gen_uuid
 )
 from services.api.schemas.interview import (
+    PracticeQuestionCreate,
     PracticeQuestionOut,
     PracticeAttemptCreate,
     PracticeAttemptOut
@@ -48,6 +49,30 @@ def list_practice_questions(
         questions = [default_q]
 
     return [PracticeQuestionOut.model_validate(q) for q in questions]
+
+
+@router.post("/practice-questions", response_model=PracticeQuestionOut, status_code=status.HTTP_201_CREATED)
+def create_practice_question(
+    question_in: PracticeQuestionCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    cleaned_concepts = [c.strip() for c in question_in.expected_key_concepts if c.strip()]
+    new_q = PracticeQuestion(
+        id=gen_uuid(),
+        user_id=current_user.id,
+        source_type="USER_CUSTOM",
+        question_text=question_in.question_text.strip(),
+        category=question_in.category.strip(),
+        difficulty=question_in.difficulty,
+        priority=question_in.priority,
+        preparation_tips=question_in.preparation_tips.strip() if question_in.preparation_tips else None,
+        expected_key_concepts=cleaned_concepts,
+    )
+    db.add(new_q)
+    db.commit()
+    db.refresh(new_q)
+    return PracticeQuestionOut.model_validate(new_q)
 
 @router.post("/practice-attempts", response_model=PracticeAttemptOut, status_code=status.HTTP_201_CREATED)
 def submit_practice_attempt(
