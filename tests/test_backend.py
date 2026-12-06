@@ -517,3 +517,30 @@ def test_create_custom_practice_question_and_isolation(db):
     # Not visible to User B
     user_b_questions = practice.list_practice_questions(current_user=user_b, db=db)
     assert not any(q.id == created.id for q in user_b_questions)
+
+
+# 16. Canonical Skill Taxonomy Normalization & Export Route Isolation
+def test_resume_skill_taxonomy_canonical_casing_and_export_isolation(db):
+    from services.api.services.resume_parser import ResumeParserService
+
+    text = (
+        "Built FastAPI and C++ backends using SQLAlchemy, Pydantic, PostgreSQL, "
+        "LangGraph, vLLM, and OpenTelemetry monitoring."
+    )
+    extracted = ResumeParserService.extract_skills(text)
+    for expected in ["FastAPI", "C++", "SQLAlchemy", "Pydantic", "PostgreSQL", "LangGraph", "vLLM", "OpenTelemetry"]:
+        assert expected in extracted
+
+    # Outsider cannot export another candidate's interview via JSON, PDF, or Markdown
+    user_a = db.query(User).filter(User.email == "candidate.alpha@interviewlens.ai").first()
+    user_b = db.query(User).filter(User.email == "candidate.beta@interviewlens.ai").first()
+    inv_a = db.query(Interview).filter(Interview.user_id == user_a.id, Interview.status == "completed").first()
+
+    for exporter in (
+        exports.export_interview_json,
+        exports.export_interview_pdf,
+        exports.export_interview_markdown,
+    ):
+        with pytest.raises(HTTPException) as exc:
+            exporter(inv_a.id, current_user=user_b, db=db)
+        assert exc.value.status_code == 404

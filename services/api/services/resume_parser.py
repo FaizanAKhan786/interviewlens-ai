@@ -3,25 +3,77 @@ import re
 import pymupdf
 from typing import Dict, List, Any
 
-# Common technical taxonomy for skill discovery
-TECH_SKILL_PATTERNS = [
-    r'\bpython\b', r'\bpytorch\b', r'\btensorflow\b', r'\bkeras\b', r'\bkubernetes\b',
-    r'\bdocker\b', r'\bkafka\b', r'\brabbitmq\b', r'\bredis\b', r'\bpostgresql\b',
-    r'\bmysql\b', r'\bmongodb\b', r'\baws\b', r'\bgcp\b', r'\bazure\b', r'\brag\b',
-    r'\bllm\b', r'\btransformers\b', r'\bembeddings\b', r'\bvector\b', r'\bfaiss\b',
-    r'\bpinecone\b', r'\bchroma\b', r'\bweaviate\b', r'\bspark\b', r'\bhadoop\b',
-    r'\bairflow\b', r'\bci/cd\b', r'\bgraphql\b', r'\brest\b', r'\bgrpc\b', r'\bgo\b',
-    r'\brust\b', r'\bjava\b', r'\bc\+\+\b', r'\btypescript\b', r'\bjavascript\b',
-    r'\breact\b', r'\bnext\.js\b', r'\bnode\.js\b', r'\bfastapi\b', r'\bflask\b',
-    r'\bdistributed systems\b', r'\bmicroservices\b', r'\bmlops\b', r'\bterraform\b'
-]
+# Canonical skill pattern -> human-readable capitalization map
+SKILL_CANONICAL_PATTERNS: Dict[str, str] = {
+    r'\bpython\b': 'Python',
+    r'\bpytorch\b': 'PyTorch',
+    r'\btensorflow\b': 'TensorFlow',
+    r'\bkeras\b': 'Keras',
+    r'\bkubernetes\b': 'Kubernetes',
+    r'\bdocker\b': 'Docker',
+    r'\bkafka\b': 'Kafka',
+    r'\brabbitmq\b': 'RabbitMQ',
+    r'\bredis\b': 'Redis',
+    r'\bpostgresql\b': 'PostgreSQL',
+    r'\bmysql\b': 'MySQL',
+    r'\bmongodb\b': 'MongoDB',
+    r'\baws\b': 'AWS',
+    r'\bgcp\b': 'GCP',
+    r'\bazure\b': 'Azure',
+    r'\brag\b': 'RAG',
+    r'\bllm\b': 'LLM',
+    r'\btransformers\b': 'Transformers',
+    r'\bembeddings\b': 'Embeddings',
+    r'\bvector\b': 'Vector',
+    r'\bfaiss\b': 'FAISS',
+    r'\bpinecone\b': 'Pinecone',
+    r'\bchroma\b': 'Chroma',
+    r'\bweaviate\b': 'Weaviate',
+    r'\bspark\b': 'Spark',
+    r'\bhadoop\b': 'Hadoop',
+    r'\bairflow\b': 'Airflow',
+    r'\bci/cd\b': 'CI/CD',
+    r'\bgraphql\b': 'GraphQL',
+    r'\brest\b': 'REST',
+    r'\bgrpc\b': 'gRPC',
+    r'\bgo\b': 'Go',
+    r'\brust\b': 'Rust',
+    r'\bjava\b': 'Java',
+    r'c\+\+': 'C++',
+    r'\btypescript\b': 'TypeScript',
+    r'\bjavascript\b': 'JavaScript',
+    r'\breact\b': 'React',
+    r'\bnext\.js\b': 'Next.js',
+    r'\bnode\.js\b': 'Node.js',
+    r'\bfastapi\b': 'FastAPI',
+    r'\bflask\b': 'Flask',
+    r'\bdistributed systems\b': 'Distributed Systems',
+    r'\bmicroservices\b': 'Microservices',
+    r'\bmlops\b': 'MLOps',
+    r'\bterraform\b': 'Terraform',
+    r'\blangchain\b': 'LangChain',
+    r'\blanggraph\b': 'LangGraph',
+    r'\bvllm\b': 'vLLM',
+    r'\bhuggingface\b': 'HuggingFace',
+    r'\bopentelemetry\b': 'OpenTelemetry',
+    r'\bprometheus\b': 'Prometheus',
+    r'\bgrafana\b': 'Grafana',
+    r'\bsqlalchemy\b': 'SQLAlchemy',
+    r'\bpydantic\b': 'Pydantic',
+    r'\bpytest\b': 'Pytest',
+    r'\bcuda\b': 'CUDA',
+    r'\bray\b': 'Ray',
+    r'\bsql\b': 'SQL',
+    r'\bs3\b': 'S3',
+}
+
 
 class ResumeParserService:
     @staticmethod
     def extract_text_from_pdf(pdf_path: str) -> str:
         if not os.path.exists(pdf_path):
             raise FileNotFoundError(f"Resume file not found at {pdf_path}")
-        
+
         doc = pymupdf.open(pdf_path)
         full_text = []
         for page in doc:
@@ -32,27 +84,22 @@ class ResumeParserService:
     def extract_skills(text: str) -> List[str]:
         lower = text.lower()
         extracted = []
-        for pat in TECH_SKILL_PATTERNS:
-            matches = re.findall(pat, lower)
-            if matches:
-                # Clean and title case skill
-                skill_name = matches[0].strip().replace('\\b', '')
-                if skill_name not in extracted:
-                    extracted.append(skill_name.upper() if len(skill_name) <= 3 else skill_name.title())
-        return sorted(list(set(extracted)))
+        for pat, canonical_name in SKILL_CANONICAL_PATTERNS.items():
+            if re.search(pat, lower):
+                extracted.append(canonical_name)
+        return sorted(set(extracted))
 
     @classmethod
     def analyze_resume_alignment(
-        cls, 
-        resume_text: str, 
-        job_description: str, 
-        interview_answers: List[str]
+        cls,
+        resume_text: str,
+        job_description: str,
+        interview_answers: List[str],
     ) -> Dict[str, Any]:
         resume_skills = cls.extract_skills(resume_text)
         jd_skills = cls.extract_skills(job_description) if job_description else []
         combined_answers = " ".join(interview_answers).lower()
 
-        # Skills mentioned on resume that candidate failed to showcase during interview
         neglected_resume_skills = []
         showcased_resume_skills = []
 
@@ -62,9 +109,8 @@ class ResumeParserService:
             else:
                 neglected_resume_skills.append(skill)
 
-        # High priority skills from Job Description missing from both resume and interview
         unaddressed_jd_skills = [
-            s for s in jd_skills 
+            s for s in jd_skills
             if s.lower() not in resume_text.lower() and s.lower() not in combined_answers
         ]
 
@@ -83,5 +129,5 @@ class ResumeParserService:
                 f"You demonstrated strong proficiency with {', '.join(showcased_resume_skills[:3]) if showcased_resume_skills else 'core competencies'}. "
                 f"However, your resume lists {', '.join(neglected_resume_skills[:3]) if neglected_resume_skills else 'advanced tools'}, "
                 f"which you did not proactively weave into your architectural answers. In future interviews, connect your past experience directly to these strengths."
-            )
+            ),
         }
