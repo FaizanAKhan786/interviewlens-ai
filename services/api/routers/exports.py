@@ -224,3 +224,92 @@ def export_interview_pdf(
         media_type="application/pdf",
         headers={"Content-Disposition": f"attachment; filename=InterviewLens_Report_{interview.id}.pdf"}
     )
+
+
+@router.get("/{interview_id}/export/markdown")
+def export_interview_markdown(
+    interview_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    interview = (
+        db.query(Interview)
+        .filter(Interview.id == interview_id, Interview.user_id == current_user.id)
+        .first()
+    )
+    if not interview:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interview not found")
+
+    questions = (
+        db.query(InterviewQuestion)
+        .filter(InterviewQuestion.interview_id == interview.id)
+        .order_by(InterviewQuestion.question_index)
+        .all()
+    )
+    comm = db.query(CommunicationMetrics).filter(CommunicationMetrics.interview_id == interview.id).first()
+    gaps = db.query(KnowledgeGap).filter(KnowledgeGap.interview_id == interview.id).all()
+
+    q_blocks = []
+    eval_scores = []
+    for q in questions:
+        ans = db.query(CandidateAnswer).filter(CandidateAnswer.question_id == q.id).first()
+        ev = db.query(AnswerEvaluation).filter(AnswerEvaluation.question_id == q.id).first()
+        if ev and ev.overall_score is not None:
+            eval_scores.append(ev.overall_score)
+        missing = ", ".join(ev.missing_concepts) if ev and ev.missing_concepts else "None noted"
+        strengths = ", ".join(ev.strengths) if ev and ev.strengths else "Pending"
+        q_blocks.append(
+            f"### Q{q.question_index}. {q.question_text}\n"
+            f"- **Category:** {q.category} | **Score:** {f'{ev.overall_score}/100' if ev else 'Not evaluated'}\n"
+            f"- **Candidate Answer:** {ans.answer_text if ans else 'N/A'}\n"
+            f"- **Strengths:** {strengths}\n"
+            f"- **Missing Concepts:** {missing}\n"
+            f"- **Suggested Answer Framework:** {ev.suggested_answer if ev else 'N/A'}\n"
+        )
+
+    score_label = f"{int(sum(eval_scores) / len(eval_scores))}/100" if eval_scores else "Not evaluated"
+    lines = [
+        f"# InterviewLens AI Coaching Report: {interview.title}",
+        "",
+        f"- **Candidate:** {current_user.full_name}",
+        f"- **Target Role:** {interview.target_role} ({interview.experience_level})",
+        f"- **Company:** {interview.company_name or 'N/A'}",
+        f"- **Date:** {interview.interview_date or 'N/A'}",
+        f"- **Overall Coaching Score:** {score_label}",
+        "",
+        "## Question-by-Question Evaluation",
+        "",
+        *(q_blocks if q_blocks else ["_No evaluated questions recorded yet._"]),
+        "",
+        "## Communication Metrics",
+        "",
+        *(
+            [
+                f"- **Speaking Pace:** {comm.speaking_rate_wpm} WPM",
+                f"- **Filler Words:** {comm.filler_words_count}",
+                f"- **Deliberate Pauses:** {comm.pause_count}",
+                f"- **Coaching Note:** {comm.natural_language_coaching}",
+            ]
+            if comm
+            else ["_Communication measurements not generated yet._"]
+        ),
+        "",
+        "## Knowledge Gaps",
+        "",
+        *(
+            [
+                f"- **[{g.priority}] {g.topic_name}** ({g.status}): {g.explanation}"
+                for g in gaps
+            ]
+            if gaps
+            else ["_No knowledge gaps recorded._"]
+        ),
+        "",
+    ]
+
+    md_content = "\n".join(lines)
+    return Response(
+        content=md_content.encode("utf-8"),
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f"attachment; filename=InterviewLens_Report_{interview.id}.md"},
+    )

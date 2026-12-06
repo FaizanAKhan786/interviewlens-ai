@@ -301,6 +301,13 @@ def test_report_exports(db):
     assert pdf_resp.media_type == "application/pdf"
     assert len(pdf_resp.body) > 1000  # Valid multi-page PDF
 
+    # Markdown export
+    md_resp = exports.export_interview_markdown(inv.id, current_user=user, db=db)
+    assert md_resp.status_code == 200
+    assert "text/markdown" in md_resp.media_type
+    assert b"# InterviewLens AI Coaching Report:" in md_resp.body
+    assert b"Question-by-Question Evaluation" in md_resp.body
+
 # 11. Resume Parser & Alignment Tests
 def test_resume_parser_and_alignment(db):
     user = db.query(User).filter(User.email == "candidate.alpha@interviewlens.ai").first()

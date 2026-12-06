@@ -1607,6 +1607,9 @@ async function renderReport(container, interviewId) {
             <button onclick="downloadPdfReport('${report.interview.id}')" class="px-3.5 py-2 rounded-lg bg-surface-elevated hover:bg-surface-subtle text-slate-200 border border-surface-border text-xs font-semibold transition flex items-center gap-1.5">
               <i data-lucide="file-down" class="w-4 h-4 text-rose-400"></i> Export PDF
             </button>
+            <button onclick="downloadMarkdownReport('${report.interview.id}')" class="px-3 py-2 rounded-lg bg-surface-elevated hover:bg-surface-subtle text-slate-200 border border-surface-border text-xs font-medium transition flex items-center gap-1" title="Export Markdown Report">
+              <i data-lucide="file-text" class="w-4 h-4 text-emerald-400"></i> .MD
+            </button>
             <button onclick="downloadJsonReport('${report.interview.id}')" class="px-3 py-2 rounded-lg bg-surface-elevated hover:bg-surface-subtle text-slate-300 border border-surface-border text-xs font-medium transition" title="Export JSON">
               <i data-lucide="code" class="w-4 h-4"></i>
             </button>
@@ -2758,6 +2761,10 @@ function downloadJsonReport(interviewId) {
   window.open(`${API_BASE}/interviews/${interviewId}/export?token=${state.token}`, '_blank');
 }
 
+function downloadMarkdownReport(interviewId) {
+  window.open(`${API_BASE}/interviews/${interviewId}/export/markdown?token=${state.token}`, '_blank');
+}
+
 // -------------------------------------------------------------
 // 7. PERSONALIZED LEARNING ROADMAP PAGE
 // -------------------------------------------------------------
@@ -3195,6 +3202,8 @@ async function submitPracticeAnswer() {
 // -------------------------------------------------------------
 // 9. INTERVIEW HISTORY & DATA DELETION
 // -------------------------------------------------------------
+let historyInterviewsCache = [];
+
 async function renderHistory(container) {
   container.innerHTML = `
     <div class="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
@@ -3202,12 +3211,28 @@ async function renderHistory(container) {
         <div>
           <h1 class="text-2xl sm:text-3xl font-extrabold text-white">Interview History</h1>
           <p class="text-xs sm:text-sm text-slate-400 mt-1">
-            Access past reports, export evaluations, or permanently delete recorded interview data.
+            Search past sessions, export PDF/Markdown evaluations, or delete stored interview data.
           </p>
         </div>
         <button onclick="navigateTo('upload')" class="px-4 py-2 rounded-lg gradient-accent text-xs font-semibold text-white shadow-md hover:opacity-95 transition flex items-center gap-1.5">
           <i data-lucide="upload" class="w-4 h-4"></i> New Recording
         </button>
+      </div>
+
+      <!-- Search & Status Filter Bar -->
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+        <div class="relative flex-1">
+          <i data-lucide="search" class="w-4 h-4 text-slate-500 absolute left-3 top-2.5 pointer-events-none"></i>
+          <input type="text" id="history-search-input" oninput="renderFilteredHistory()" placeholder="Search by title, target role, or company..." class="w-full pl-9 pr-3 py-2 rounded-xl bg-surface-subtle border border-surface-border text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500">
+        </div>
+        <select id="history-status-filter" onchange="renderFilteredHistory()" class="px-3 py-2 rounded-xl bg-surface-subtle border border-surface-border text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+          <option value="ALL">All Statuses</option>
+          <option value="completed">Completed</option>
+          <option value="processing">Processing</option>
+          <option value="created">Awaiting Upload</option>
+          <option value="failed">Failed</option>
+        </select>
+        <span id="history-count-label" class="text-[11px] font-mono text-slate-400 px-2 whitespace-nowrap"></span>
       </div>
 
       <div class="p-5 rounded-2xl glass-card border border-surface-border space-y-4" id="history-container">
@@ -3225,54 +3250,78 @@ async function loadHistory() {
       headers: { 'Authorization': `Bearer ${state.token}` }
     });
     if (!res.ok) throw new Error('Failed to load interviews');
-    const interviews = await res.json();
-    const box = document.getElementById('history-container');
-
-    if (interviews.length === 0) {
-      box.innerHTML = `
-        <div class="text-center py-12">
-          <i data-lucide="inbox" class="w-8 h-8 text-slate-600 mx-auto mb-2"></i>
-          <p class="text-xs text-slate-400">No recordings in history yet.</p>
-        </div>
-      `;
-      if (window.lucide) lucide.createIcons();
-      return;
-    }
-
-    box.innerHTML = interviews.map(inv => `
-      <div class="p-4 rounded-xl bg-surface-subtle border border-surface-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div class="space-y-1">
-          <div class="flex items-center gap-2">
-            <h4 class="text-sm font-bold text-white">${inv.title}</h4>
-            <span class="text-[10px] font-mono px-2 py-0.2 rounded font-semibold ${
-              inv.status === 'completed' ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' : 'bg-indigo-500/15 text-indigo-400'
-            }">${inv.status.toUpperCase()}</span>
-          </div>
-          <div class="text-xs text-slate-400 flex flex-wrap gap-4">
-            <span>Role: <strong class="text-slate-300">${inv.target_role}</strong></span>
-            <span>Date: ${inv.interview_date || 'Recent'}</span>
-            <span>Duration: ${Math.round(inv.duration_seconds || 145)}s</span>
-          </div>
-        </div>
-
-        <div class="flex items-center gap-2 flex-shrink-0">
-          <button onclick="openReport('${inv.id}')" class="px-3 py-1.5 rounded-lg bg-indigo-600/30 text-indigo-300 hover:bg-indigo-600 hover:text-white text-xs font-semibold transition">
-            View Report
-          </button>
-          <button onclick="downloadPdfReport('${inv.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-surface-elevated transition" title="Export PDF">
-            <i data-lucide="file-down" class="w-4 h-4 text-rose-400"></i>
-          </button>
-          <button onclick="deleteInterview('${inv.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition" title="Delete Recording & Data">
-            <i data-lucide="trash-2" class="w-4 h-4"></i>
-          </button>
-        </div>
-      </div>
-    `).join('');
-
-    if (window.lucide) lucide.createIcons();
+    historyInterviewsCache = await res.json();
+    renderFilteredHistory();
   } catch (e) {
     console.error(e);
   }
+}
+
+function renderFilteredHistory() {
+  const box = document.getElementById('history-container');
+  const label = document.getElementById('history-count-label');
+  if (!box) return;
+
+  const query = (document.getElementById('history-search-input')?.value || '').toLowerCase().trim();
+  const statusFilter = document.getElementById('history-status-filter')?.value || 'ALL';
+
+  const filtered = historyInterviewsCache.filter(inv => {
+    const matchesStatus = statusFilter === 'ALL' || inv.status === statusFilter;
+    const hay = `${inv.title || ''} ${inv.target_role || ''} ${inv.company_name || ''}`.toLowerCase();
+    const matchesQuery = !query || hay.includes(query);
+    return matchesStatus && matchesQuery;
+  });
+
+  if (label) {
+    label.innerText = `${filtered.length} of ${historyInterviewsCache.length}`;
+  }
+
+  if (filtered.length === 0) {
+    box.innerHTML = `
+      <div class="text-center py-12">
+        <i data-lucide="inbox" class="w-8 h-8 text-slate-600 mx-auto mb-2"></i>
+        <p class="text-xs text-slate-400">${historyInterviewsCache.length === 0 ? 'No recordings in history yet.' : 'No interviews match your current search or filter.'}</p>
+      </div>
+    `;
+    if (window.lucide) lucide.createIcons();
+    return;
+  }
+
+  box.innerHTML = filtered.map(inv => `
+    <div class="p-4 rounded-xl bg-surface-subtle border border-surface-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div class="space-y-1">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h4 class="text-sm font-bold text-white">${escapeHtml(inv.title)}</h4>
+          <span class="text-[10px] font-mono px-2 py-0.2 rounded font-semibold ${
+            inv.status === 'completed' ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' : 'bg-indigo-500/15 text-indigo-400'
+          }">${escapeHtml(inv.status.toUpperCase())}</span>
+        </div>
+        <div class="text-xs text-slate-400 flex flex-wrap gap-4">
+          <span>Role: <strong class="text-slate-300">${escapeHtml(inv.target_role)}</strong></span>
+          ${inv.company_name ? `<span>Company: <strong class="text-slate-300">${escapeHtml(inv.company_name)}</strong></span>` : ''}
+          <span>Date: ${escapeHtml(inv.interview_date || 'Recent')}</span>
+          <span>Duration: ${inv.duration_seconds > 0 ? `${Math.round(inv.duration_seconds)}s` : 'Pending'}</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-shrink-0">
+        <button onclick="openReport('${inv.id}')" class="px-3 py-1.5 rounded-lg bg-indigo-600/30 text-indigo-300 hover:bg-indigo-600 hover:text-white text-xs font-semibold transition">
+          View Report
+        </button>
+        <button onclick="downloadMarkdownReport('${inv.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-emerald-300 hover:bg-surface-elevated transition" title="Export Markdown">
+          <i data-lucide="file-text" class="w-4 h-4 text-emerald-400"></i>
+        </button>
+        <button onclick="downloadPdfReport('${inv.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-surface-elevated transition" title="Export PDF">
+          <i data-lucide="file-down" class="w-4 h-4 text-rose-400"></i>
+        </button>
+        <button onclick="deleteInterview('${inv.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition" title="Delete Recording & Data">
+          <i data-lucide="trash-2" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  `).join('');
+
+  if (window.lucide) lucide.createIcons();
 }
 
 async function deleteInterview(interviewId) {

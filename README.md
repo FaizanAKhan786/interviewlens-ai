@@ -11,7 +11,7 @@
 [![CI Test Suite](https://github.com/FaizanAKhan786/interviewlens-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/FaizanAKhan786/interviewlens-ai/actions)
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Backend](https://img.shields.io/badge/Backend-FastAPI-009688?logo=fastapi&logoColor=white)
-[![Version](https://img.shields.io/badge/Version-v2.0.0-indigo.svg)](https://github.com/FaizanAKhan786/interviewlens-ai/releases)
+[![Version](https://img.shields.io/badge/Version-v2.0.1-indigo.svg)](https://github.com/FaizanAKhan786/interviewlens-ai/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](LICENSE)
 
 [Quick start](#quick-start) · [Architecture](#architecture) · [Coaching workflow](#coaching-workflow) · [Technical architecture](docs/architecture/overview.md)
@@ -33,7 +33,7 @@ The included **local AI provider** is a deterministic demonstration path; option
 | Resume Alignment | Cross-reference resume skills against interview answers to highlight showcased vs. neglected credentials |
 | Learning loop | Seven-day study roadmap, interactive Knowledge Gap Mastery lifecycle, and Practice Studio with attempt progression history |
 | Analytics | Longitudinal Progress & Readiness Hub with multi-session SVG score trajectory and 6-dimension rubric averages |
-| Export | Multi-page executive PDF, JSON reporting, and 1-click Markdown summary sharing |
+| Export | Multi-page executive PDF, downloadable Markdown (`.md`), JSON reporting, and 1-click summary sharing |
 | API | Documented FastAPI routes for auth, interviews, analytics, transcripts, learning, gap tracking, practice, and resume alignment |
 
 ## Architecture
