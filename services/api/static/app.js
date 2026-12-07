@@ -3094,9 +3094,12 @@ async function loadPracticeQuestions(defaultQId) {
 
     const select = document.getElementById('practice-q-select');
     if (select) {
-      select.innerHTML = questions.map((q, idx) => `
-        <option value="${q.id}" ${q.id === defaultQId || idx === 0 ? 'selected' : ''}>
-          ${q.question_text}
+      const targetId = defaultQId && questions.some(q => q.id === defaultQId)
+        ? defaultQId
+        : (questions[0]?.id || null);
+      select.innerHTML = questions.map(q => `
+        <option value="${q.id}" ${q.id === targetId ? 'selected' : ''}>
+          ${escapeHtml(q.question_text)}
         </option>
       `).join('');
       handlePracticeQChange();
@@ -3113,22 +3116,47 @@ function handlePracticeQChange() {
 
   const currentQ = activePracticeQuestions.find(q => q.id === select.value) || activePracticeQuestions[0];
   if (currentQ) {
+    const isCustom = currentQ.source_type === 'USER_CUSTOM';
     guidance.innerHTML = `
-      <div class="flex items-center gap-2 mb-1">
-        <span class="text-[10px] font-mono px-2 py-0.2 rounded bg-indigo-500/15 text-indigo-300 font-bold uppercase">${currentQ.category}</span>
-        <span class="text-[10px] font-mono text-amber-400">${currentQ.difficulty}</span>
+      <div class="flex items-center justify-between gap-2 mb-1">
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] font-mono px-2 py-0.2 rounded bg-indigo-500/15 text-indigo-300 font-bold uppercase">${escapeHtml(currentQ.category)}</span>
+          <span class="text-[10px] font-mono text-amber-400">${escapeHtml(currentQ.difficulty)}</span>
+          ${isCustom ? '<span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">CUSTOM</span>' : ''}
+        </div>
+        ${isCustom ? `
+          <button onclick="deletePracticeQuestion('${currentQ.id}')" class="text-[11px] text-slate-400 hover:text-rose-400 flex items-center gap-1 transition" title="Delete custom practice question">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Remove
+          </button>
+        ` : ''}
       </div>
-      <p class="text-xs text-slate-300"><strong>Prep Tip:</strong> ${currentQ.preparation_tips || 'Focus on concrete architectures and evaluation metrics.'}</p>
+      <p class="text-xs text-slate-300"><strong>Prep Tip:</strong> ${escapeHtml(currentQ.preparation_tips || 'Focus on concrete architectures and evaluation metrics.')}</p>
       ${(currentQ.expected_key_concepts || []).length > 0 ? `
         <div class="mt-2 flex flex-wrap gap-1.5 text-[10px]">
           <span class="text-slate-400">Expected Concepts:</span>
           ${currentQ.expected_key_concepts.map(c => `
-            <span class="px-2 py-0.5 rounded bg-background/50 border border-surface-border text-slate-300">${c}</span>
+            <span class="px-2 py-0.5 rounded bg-background/50 border border-surface-border text-slate-300">${escapeHtml(c)}</span>
           `).join('')}
         </div>
       ` : ''}
     `;
+    if (window.lucide) lucide.createIcons();
     loadPracticeAttemptHistory(currentQ.id);
+  }
+}
+
+async function deletePracticeQuestion(questionId) {
+  if (!questionId) return;
+  try {
+    const res = await fetch(`${API_BASE}/practice-questions/${questionId}`, {
+      method: 'DELETE',
+      headers: { 'Authorization': `Bearer ${state.token}` }
+    });
+    if (!res.ok) throw new Error('Failed to remove practice question');
+    showToast('Custom practice question removed', 'success');
+    await loadPracticeQuestions();
+  } catch (err) {
+    showToast(err.message, 'error');
   }
 }
 

@@ -74,6 +74,28 @@ def create_practice_question(
     db.refresh(new_q)
     return PracticeQuestionOut.model_validate(new_q)
 
+
+@router.delete("/practice-questions/{question_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_practice_question(
+    question_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    question = (
+        db.query(PracticeQuestion)
+        .filter(
+            PracticeQuestion.id == question_id,
+            PracticeQuestion.user_id == current_user.id,
+        )
+        .first()
+    )
+    if not question:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Practice question not found")
+
+    db.delete(question)
+    db.commit()
+    return None
+
 @router.post("/practice-attempts", response_model=PracticeAttemptOut, status_code=status.HTTP_201_CREATED)
 def submit_practice_attempt(
     attempt_in: PracticeAttemptCreate,

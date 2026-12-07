@@ -518,6 +518,17 @@ def test_create_custom_practice_question_and_isolation(db):
     user_b_questions = practice.list_practice_questions(current_user=user_b, db=db)
     assert not any(q.id == created.id for q in user_b_questions)
 
+    # User B cannot delete User A's custom question -> 404
+    with pytest.raises(HTTPException) as exc:
+        practice.delete_practice_question(created.id, current_user=user_b, db=db)
+    assert exc.value.status_code == 404
+
+    # User A deletes their custom question cleanly
+    del_res = practice.delete_practice_question(created.id, current_user=user_a, db=db)
+    assert del_res is None
+    remaining = practice.list_practice_questions(current_user=user_a, db=db)
+    assert not any(q.id == created.id for q in remaining)
+
 
 # 16. Canonical Skill Taxonomy Normalization & Export Route Isolation
 def test_resume_skill_taxonomy_canonical_casing_and_export_isolation(db):
