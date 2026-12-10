@@ -14,7 +14,7 @@ Base.metadata.create_all(bind=engine)
 app = FastAPI(
     title=settings.PROJECT_NAME,
     description="Intelligent interview analysis, rubric-based technical coaching, and personalized career roadmaps.",
-    version="2.1.0"
+    version="2.1.1"
 )
 
 # CORS Middleware
@@ -40,6 +40,7 @@ app.include_router(analytics.router, prefix=settings.API_V1_STR)
 def health_check():
     return {
         "status": "healthy",
+        "version": app.version,
         "service": settings.PROJECT_NAME,
         "tagline": settings.TAGLINE,
         "ai_provider": settings.AI_PROVIDER,

@@ -555,3 +555,11 @@ def test_resume_skill_taxonomy_canonical_casing_and_export_isolation(db):
         with pytest.raises(HTTPException) as exc:
             exporter(inv_a.id, current_user=user_b, db=db)
         assert exc.value.status_code == 404
+
+
+def test_health_check_exposes_version():
+    from services.api.main import health_check, app
+
+    payload = health_check()
+    assert payload["status"] == "healthy"
+    assert payload["version"] == app.version
