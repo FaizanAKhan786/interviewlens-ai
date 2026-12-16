@@ -563,3 +563,22 @@ def test_health_check_exposes_version():
     payload = health_check()
     assert payload["status"] == "healthy"
     assert payload["version"] == app.version
+
+
+def test_transcript_reanalyze_and_isolation(db):
+    from fastapi import BackgroundTasks
+
+    user_a = db.query(User).filter(User.email == "candidate.alpha@interviewlens.ai").first()
+    user_b = db.query(User).filter(User.email == "candidate.beta@interviewlens.ai").first()
+    inv_a = db.query(Interview).filter(Interview.user_id == user_a.id, Interview.status == "completed").first()
+
+    # Authorized user queues reanalysis
+    tasks = BackgroundTasks()
+    res = transcripts.reanalyze_interview(inv_a.id, background_tasks=tasks, current_user=user_a, db=db)
+    assert res["interview_id"] == inv_a.id
+    assert len(tasks.tasks) == 1
+
+    # Outsider cannot trigger reanalysis -> 404
+    with pytest.raises(HTTPException) as exc:
+        transcripts.reanalyze_interview(inv_a.id, background_tasks=BackgroundTasks(), current_user=user_b, db=db)
+    assert exc.value.status_code == 404

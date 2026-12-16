@@ -2678,8 +2678,8 @@ function filterTranscriptSegments() {
       card.classList.remove('hidden');
       visibleCount++;
       if (query && p) {
-        const regex = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\]/g, '\\$&')})`, 'gi');
-        p.innerHTML = rawText.replace(regex, '<mark class="bg-indigo-500/40 text-indigo-100 px-1 py-0.2 rounded font-semibold">$1</mark>');
+        const regex = new RegExp(`(${escapeHtml(query).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+        p.innerHTML = escapeHtml(rawText).replace(regex, '<mark class="bg-indigo-500/40 text-indigo-100 px-1 py-0.2 rounded font-semibold">$1</mark>');
       } else if (p) {
         p.textContent = rawText;
       }
@@ -3511,11 +3511,11 @@ function renderSettings(container) {
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
           <div>
             <label class="block font-medium text-slate-300 mb-1">Target Professional Role</label>
-            <input type="text" id="set-role" value="${state.user?.profile?.target_role || 'Senior AI/ML Engineer'}" class="w-full px-3.5 py-2.5 rounded-lg bg-surface-subtle border border-surface-border text-sm text-white focus:outline-none focus:border-indigo-500">
+            <input type="text" id="set-role" value="${escapeHtml(state.user?.profile?.target_role || 'Senior AI/ML Engineer')}" class="w-full px-3.5 py-2.5 rounded-lg bg-surface-subtle border border-surface-border text-sm text-white focus:outline-none focus:border-indigo-500">
           </div>
           <div>
             <label class="block font-medium text-slate-300 mb-1">Target Company</label>
-            <input type="text" id="set-company" value="${state.user?.profile?.target_company || 'OpenAI / Anthropic'}" class="w-full px-3.5 py-2.5 rounded-lg bg-surface-subtle border border-surface-border text-sm text-white focus:outline-none focus:border-indigo-500">
+            <input type="text" id="set-company" value="${escapeHtml(state.user?.profile?.target_company || 'OpenAI / Anthropic')}" class="w-full px-3.5 py-2.5 rounded-lg bg-surface-subtle border border-surface-border text-sm text-white focus:outline-none focus:border-indigo-500">
           </div>
         </div>
         <div>
@@ -3524,11 +3524,12 @@ function renderSettings(container) {
             <option value="senior" ${state.user?.profile?.experience_level === 'senior' ? 'selected' : ''}>Senior (5+ yrs)</option>
             <option value="mid" ${state.user?.profile?.experience_level === 'mid' ? 'selected' : ''}>Mid-level (2-5 yrs)</option>
             <option value="entry" ${state.user?.profile?.experience_level === 'entry' ? 'selected' : ''}>Entry-level (0-2 yrs)</option>
+            <option value="lead" ${state.user?.profile?.experience_level === 'lead' ? 'selected' : ''}>Staff / Lead</option>
           </select>
         </div>
         <div>
           <label class="block text-xs font-medium text-slate-300 mb-1">Resume Highlights or Bio (Used for gap grounding)</label>
-          <textarea id="set-bio" rows="3" class="w-full px-3.5 py-2.5 rounded-lg bg-surface-subtle border border-surface-border text-sm text-white focus:outline-none focus:border-indigo-500">${state.user?.profile?.bio || ''}</textarea>
+          <textarea id="set-bio" rows="3" class="w-full px-3.5 py-2.5 rounded-lg bg-surface-subtle border border-surface-border text-sm text-white focus:outline-none focus:border-indigo-500">${escapeHtml(state.user?.profile?.bio || '')}</textarea>
         </div>
         <button onclick="saveProfileSettings()" class="px-4 py-2 rounded-lg gradient-accent text-xs font-semibold text-white shadow hover:opacity-95 transition">
           Save Profile Updates
